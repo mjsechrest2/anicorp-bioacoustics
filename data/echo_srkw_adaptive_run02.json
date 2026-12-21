@@ -1,0 +1,149 @@
+{
+  "run_id": "echo_srkw_adaptive_run02",
+  "clips": [
+    {
+      "clip_label": "lime_kiln_lpod_2020",
+      "source_url": "https://acoustic-sandbox.s3.us-west-2.amazonaws.com/2020-06-26-SRKW-Lpod/20200626-1800-1900_local-smru-lime-kiln/LK_20200627_010059_960.wav",
+      "sample_rate_hz": 250000,
+      "channels": 1,
+      "bits_per_sample": 16,
+      "analyzed_duration_sec": 3.2,
+      "sha256_slice": "e3468c0f8cf26857697fa1b1318d41ee8e4d60d2645e5c231f878d835228e233",
+      "noise_floors_dbfs": {
+        "vessel_p25": -79.81,
+        "pulsed_call_p25": -90.9,
+        "whistle_p25": -96.84,
+        "click_hf_p25": -105.27
+      },
+      "n_windows": 62,
+      "window_unit_counts": {
+        "AMBIENT": 49,
+        "VESSEL_MASKED": 4,
+        "ECHOLOCATION_CLICK": 9
+      },
+      "n_rle_events": 22,
+      "rle_event_counts": {
+        "AMBIENT": 11,
+        "VESSEL_MASKED": 3,
+        "ECHOLOCATION_CLICK": 8
+      },
+      "sequence_analysis": {
+        "n_calls": 22,
+        "n_unique_types": 3,
+        "entropy_h0_bits": 1.4227,
+        "entropy_h1_bits": 0.5508,
+        "entropy_h2_bits": 0.4398,
+        "predictability_gain_h0_h1": 0.8718,
+        "permutation_p_value": 0.005,
+        "top_bigrams": [
+          {
+            "ngram": [
+              "ECHOLOCATION_CLICK",
+              "AMBIENT"
+            ],
+            "count": 8
+          },
+          {
+            "ngram": [
+              "AMBIENT",
+              "ECHOLOCATION_CLICK"
+            ],
+            "count": 7
+          },
+          {
+            "ngram": [
+              "AMBIENT",
+              "VESSEL_MASKED"
+            ],
+            "count": 3
+          },
+          {
+            "ngram": [
+              "VESSEL_MASKED",
+              "AMBIENT"
+            ],
+            "count": 2
+          },
+          {
+            "ngram": [
+              "VESSEL_MASKED",
+              "ECHOLOCATION_CLICK"
+            ],
+            "count": 1
+          }
+        ],
+        "top_trigrams": [
+          {
+            "ngram": [
+              "AMBIENT",
+              "ECHOLOCATION_CLICK",
+              "AMBIENT"
+            ],
+            "count": 7
+          },
+          {
+            "ngram": [
+              "ECHOLOCATION_CLICK",
+              "AMBIENT",
+              "ECHOLOCATION_CLICK"
+            ],
+            "count": 5
+          },
+          {
+            "ngram": [
+              "ECHOLOCATION_CLICK",
+              "AMBIENT",
+              "VESSEL_MASKED"
+            ],
+            "count": 2
+          },
+          {
+            "ngram": [
+              "AMBIENT",
+              "VESSEL_MASKED",
+              "AMBIENT"
+            ],
+            "count": 2
+          },
+          {
+            "ngram": [
+              "VESSEL_MASKED",
+              "AMBIENT",
+              "ECHOLOCATION_CLICK"
+            ],
+            "count": 2
+          }
+        ],
+        "zipf_log_slope": -1.1048,
+        "menzerath_slope": null,
+        "n_bouts": 0
+      }
+    },
+    {
+      "clip_label": "orcasound_highlight_2017",
+      "source_url": "https://acoustic-sandbox.s3.us-west-2.amazonaws.com/2017-09-05-SRKW-highlight-hour/OS_9_27_2017_08_41_00_.wav",
+      "sample_rate_hz": 44100,
+      "channels": 2,
+      "bits_per_sample": 16,
+      "analyzed_duration_sec": 3.401,
+      "sha256_slice": "9ad9baec60882ec49355025d3f84c71c24b13eb432aa9a03afb88b1999d5a7b9",
+      "noise_floors_dbfs": {
+        "vessel_p25": -66.8,
+        "pulsed_call_p25": -80.02,
+        "whistle_p25": -89.07,
+        "click_hf_p25": null
+      },
+      "n_windows": 67,
+      "window_unit_counts": {
+        "AMBIENT": 66,
+        "PULSED_CALL": 1
+      },
+      "n_rle_events": 3,
+      "rle_event_counts": {
+        "AMBIENT": 2,
+        "PULSED_CALL": 1
+      },
+      "sequence_analysis": null
+    }
+  ]
+}

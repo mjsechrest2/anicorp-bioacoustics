@@ -1,5 +1,5 @@
 """
-End-to-end automated verification suite for Project Echo v2.1 modules (14/14 checks).
+End-to-end automated verification suite for Project Echo v2.3 modules (15/15 checks).
 Run: python3 test_suite.py
 """
 from __future__ import annotations
@@ -35,7 +35,7 @@ from helium_runner import (
     audit_helium_response,
 )
 from orcasound_ingest import parse_orcasound_filename, parse_s3_list_xml
-from orca_unit_detector import analyze_orca_window
+from orca_unit_detector import analyze_orca_window, analyze_orca_stream
 from orca_sequence_analyzer import analyze_call_sequence
 from orca_datasets import ORCA_OPEN_DATASETS, evaluate_playback_gate
 
@@ -218,8 +218,23 @@ def test_orca_unit_detector():
     print(f"[PASS] orca_unit_detector (whistle/pulsed/click @ {sr} Hz OK)")
 
 
+def test_orca_stream_adaptive():
+    sr = 96000
+    rng = np.random.default_rng(123)
+    # 1.0 s quiet ocean floor (-80 dBFS scale) with one faint HF click burst at 0.55 s
+    x = rng.normal(0.0, 1e-4, size=sr)
+    idx = int(0.55 * sr)
+    x[idx : idx + 6] += 8e-3 * np.sin(2 * np.pi * 28000.0 * np.arange(6) / sr)
+    res = analyze_orca_stream(x, sr, win_sec=0.10, hop_sec=0.05)
+    assert res["window_unit_counts"].get("ECHOLOCATION_CLICK", 0) >= 1
+    assert res["noise_floors_dbfs"]["click_hf_p25"] is not None
+    print(
+        f"[PASS] orca_stream_adaptive (caught quiet click burst, "
+        f"counts={res['window_unit_counts']})"
+    )
+
+
 def test_orca_sequence_analyzer():
-    # Deterministic S01->S02->S04 cycle should collapse conditional entropy H1=0 with low p-value
     det_tokens = ["S01", "S02", "S04"] * 12
     bouts = [
         [("S01", 800.0), ("S02", 820.0)],
@@ -342,9 +357,10 @@ if __name__ == "__main__":
     test_catmeows_ingest()
     test_orcasound_ingest()
     test_orca_unit_detector()
+    test_orca_stream_adaptive()
     test_orca_sequence_analyzer()
     test_orca_datasets()
     test_helium_runner()
     test_cli_end_to_end()
     test_manifest()
-    print("ALL PROJECT ECHO v2.1 TESTS PASSED (14/14).")
+    print("ALL PROJECT ECHO v2.3 TESTS PASSED (15/15).")

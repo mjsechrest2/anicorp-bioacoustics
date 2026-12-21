@@ -1,14 +1,19 @@
 """
-Project Echo v2.0 — Orca (Orcinus orca) Acoustic Unit Detector & Noise Gate.
+Project Echo v2.3 — Adaptive Noise-Floor Orca Acoustic Unit Detector.
 
 DSP bands grounded in Veirs et al. (2016), Bergler et al. (2019), and Au et al. (2004):
   - VESSEL_NOISE       (20 – 800 Hz)        ship cavitation peak rejection (<800 Hz)
   - PULSED_CALL        (800 – 10,000 Hz)    SRKW discrete S-call harmonics / sidebands
   - WHISTLE            (4,000 – 16,000 Hz)  narrowband tonal FM contours
   - ECHOLOCATION_CLICK (12,000 – 45,000 Hz) broadband transient clicks (sr >= 96 kHz)
+
+v2.3 adds `analyze_orca_stream(...)` using per-clip 25th-percentile ambient noise
+floors so quiet real-world hydrophones (e.g. -90 to -100 dBFS/bin on Lime Kiln
+250 kHz recordings) accurately surface echolocation clicks, whistles, and calls.
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -62,7 +67,7 @@ def analyze_orca_window(
     click_crest_min: float = 6.0,
     click_min_dbfs: float = -75.0,
 ) -> OrcaUnitSummary:
-    """Classify a mono hydrophone window into dominant Orca unit or vessel-masked."""
+    """Classify a single mono hydrophone window (absolute-floor mode for isolated clips)."""
     x = np.asarray(signal, dtype=np.float64).ravel()
     if x.size < 256:
         raise ValueError("Signal must contain at least 256 samples.")
@@ -138,3 +143,89 @@ def analyze_orca_window(
         vessel_masked=masked,
         dominant_unit=dom,
     )
+
+
+def analyze_orca_stream(
+    signal: np.ndarray,
+    sample_rate_hz: int,
+    *,
+    win_sec: float = 0.10,
+    hop_sec: float = 0.05,
+    noise_percentile: float = 25.0,
+    snr_trigger_db: float = 6.0,
+    click_crest_min: float = 12.0,
+    click_snr_min_db: float = 3.0,
+    whistle_flatness_max: float = 0.25,
+) -> dict[str, Any]:
+    """
+    Adaptive noise-floor sliding-window detector for real-world hydrophone streams.
+    Uses each clip's own `noise_percentile` (default P25) per band as baseline floor.
+    """
+    x = np.asarray(signal, dtype=np.float64).ravel()
+    win_n = max(256, int(round(win_sec * sample_rate_hz)))
+    hop_n = max(128, int(round(hop_sec * sample_rate_hz)))
+    if x.size < win_n:
+        raise ValueError(f"Signal too short ({x.size} samples) for window {win_n}.")
+
+    frames: list[OrcaUnitSummary] = []
+    for start in range(0, x.size - win_n + 1, hop_n):
+        frames.append(analyze_orca_window(x[start : start + win_n], sample_rate_hz))
+
+    v_arr = np.array([f.vessel_dbfs for f in frames], dtype=np.float64)
+    c_arr = np.array([f.pulsed_call_dbfs for f in frames], dtype=np.float64)
+    w_arr = np.array([f.whistle_dbfs for f in frames], dtype=np.float64)
+    fl_arr = np.array([f.spectral_flatness_whistle for f in frames], dtype=np.float64)
+    has_hf = all(f.click_hf_dbfs is not None and f.crest_factor_hf is not None for f in frames)
+
+    v_floor = float(np.percentile(v_arr, noise_percentile))
+    c_floor = float(np.percentile(c_arr, noise_percentile))
+    w_floor = float(np.percentile(w_arr, noise_percentile))
+    k_floor = float(np.percentile([f.click_hf_dbfs for f in frames], noise_percentile)) if has_hf else None
+
+    labels: list[str] = []
+    for f in frames:
+        v_snr = f.vessel_dbfs - v_floor
+        c_snr = f.pulsed_call_dbfs - c_floor
+        w_snr = f.whistle_dbfs - w_floor
+        k_snr = (f.click_hf_dbfs - k_floor) if (has_hf and k_floor is not None and f.click_hf_dbfs is not None) else -99.0
+        crest = f.crest_factor_hf if (has_hf and f.crest_factor_hf is not None) else 0.0
+
+        if has_hf and ((crest >= click_crest_min and k_snr >= click_snr_min_db) or crest >= 18.0):
+            labels.append("ECHOLOCATION_CLICK")
+        elif w_snr >= snr_trigger_db and f.spectral_flatness_whistle <= whistle_flatness_max:
+            labels.append("WHISTLE")
+        elif c_snr >= snr_trigger_db:
+            labels.append("PULSED_CALL")
+        elif v_snr >= snr_trigger_db and c_snr < 3.0:
+            labels.append("VESSEL_MASKED")
+        else:
+            labels.append("AMBIENT")
+
+    # Run-length compress into discrete events
+    events: list[list[Any]] = []
+    cur, run_len = labels[0], 1
+    hop_ms = round(hop_n / sample_rate_hz * 1000.0, 1)
+    for lbl in labels[1:]:
+        if lbl == cur:
+            run_len += 1
+        else:
+            events.append([cur, round(run_len * hop_ms, 1)])
+            cur, run_len = lbl, 1
+    events.append([cur, round(run_len * hop_ms, 1)])
+
+    tokens = [e[0] for e in events]
+    return {
+        "n_windows": len(frames),
+        "hop_ms": hop_ms,
+        "noise_floors_dbfs": {
+            "vessel_p25": round(v_floor, 2),
+            "pulsed_call_p25": round(c_floor, 2),
+            "whistle_p25": round(w_floor, 2),
+            "click_hf_p25": round(k_floor, 2) if k_floor is not None else None,
+        },
+        "window_unit_counts": dict(Counter(labels)),
+        "rle_event_counts": dict(Counter(tokens)),
+        "n_rle_events": len(events),
+        "tokens": tokens,
+        "events": events,
+    }
