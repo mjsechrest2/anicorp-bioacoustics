@@ -1,0 +1,26 @@
+{
+  "run_id": "echo_srkw_lpod_run01",
+  "source_url": "https://acoustic-sandbox.s3.us-west-2.amazonaws.com/2020-06-26-SRKW-Lpod/20200626-1800-1900_local-smru-lime-kiln/LK_20200627_010059_960.wav",
+  "sample_rate_hz": 250000,
+  "channels": 1,
+  "bits_per_sample": 16,
+  "analyzed_duration_sec": 4.0,
+  "bytes_read": 2000044,
+  "sha256_slice": "4646f64f5ff1bf6e2973b67e4d4a7b68cb89baca96097e291c35bec2117a4c3f",
+  "n_windows": 79,
+  "window_unit_counts": {
+    "AMBIENT": 79
+  },
+  "n_rle_events": 1,
+  "rle_event_counts": {
+    "AMBIENT": 1
+  },
+  "median_vessel_dbfs": -78.83,
+  "median_call_dbfs": -90.68,
+  "median_whistle_flatness": 0.4486,
+  "min_whistle_flatness": 0.3445,
+  "median_snr_call_over_vessel_db": -11.83,
+  "max_click_hf_dbfs": -99.41,
+  "max_crest_factor_hf": 32.63,
+  "sequence_analysis": null
+}
