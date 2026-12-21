@@ -1,5 +1,5 @@
 """
-End-to-end automated verification suite for Project Echo v2.0 modules (12/12 checks).
+End-to-end automated verification suite for Project Echo v2.1 modules (14/14 checks).
 Run: python3 test_suite.py
 """
 from __future__ import annotations
@@ -36,6 +36,8 @@ from helium_runner import (
 )
 from orcasound_ingest import parse_orcasound_filename, parse_s3_list_xml
 from orca_unit_detector import analyze_orca_window
+from orca_sequence_analyzer import analyze_call_sequence
+from orca_datasets import ORCA_OPEN_DATASETS, evaluate_playback_gate
 
 
 def _sample_valid_gloss() -> dict:
@@ -203,20 +205,44 @@ def test_orcasound_ingest():
 def test_orca_unit_detector():
     sr = 96000
     t = np.arange(int(0.1 * sr)) / sr
-    # Synthetic narrowband whistle at 9 kHz
     whistle = 0.4 * np.sin(2 * np.pi * 9000.0 * t)
     res_w = analyze_orca_window(whistle, sr)
     assert res_w.dominant_unit == "WHISTLE", f"Expected WHISTLE, got {res_w}"
-    # Synthetic pulsed call harmonics at 1.5, 2.2, 2.9 kHz
     pulsed = 0.3 * (np.sin(2 * np.pi * 1500 * t) + np.sin(2 * np.pi * 2200 * t) + np.sin(2 * np.pi * 2900 * t))
     res_p = analyze_orca_window(pulsed, sr)
     assert res_p.dominant_unit == "PULSED_CALL", f"Expected PULSED_CALL, got {res_p}"
-    # Synthetic HF echolocation click impulse
     click = np.zeros_like(t)
     click[len(t) // 2 : len(t) // 2 + 6] = 0.9 * np.sin(2 * np.pi * 28000.0 * np.arange(6) / sr)
     res_c = analyze_orca_window(click, sr)
     assert res_c.dominant_unit == "ECHOLOCATION_CLICK", f"Expected ECHOLOCATION_CLICK, got {res_c}"
     print(f"[PASS] orca_unit_detector (whistle/pulsed/click @ {sr} Hz OK)")
+
+
+def test_orca_sequence_analyzer():
+    # Deterministic S01->S02->S04 cycle should collapse conditional entropy H1=0 with low p-value
+    det_tokens = ["S01", "S02", "S04"] * 12
+    bouts = [
+        [("S01", 800.0), ("S02", 820.0)],
+        [("S01", 900.0), ("S02", 910.0), ("S04", 920.0), ("S01", 900.0)],
+    ]
+    rep = analyze_call_sequence(det_tokens, bouts=bouts, n_permutations=100, seed=7)
+    assert rep.entropy_h1_bits == 0.0 and rep.entropy_h0_bits > 1.5
+    assert rep.permutation_p_value < 0.05
+    assert rep.menzerath_slope is not None and rep.menzerath_slope > 0.0
+    print(
+        f"[PASS] orca_sequence_analyzer (H0={rep.entropy_h0_bits} -> H1={rep.entropy_h1_bits} bits, "
+        f"p={rep.permutation_p_value}, menzerath={rep.menzerath_slope})"
+    )
+
+
+def test_orca_datasets():
+    ids = {d.dataset_id for d in ORCA_OPEN_DATASETS}
+    assert {"orcasound_s3", "dalhousie_2025", "dclde_2027_hallo", "dori_srkw_hf"} <= ids
+    blocked = evaluate_playback_gate(has_federal_permit=False, source_level_db_re_1upa=130.0, verified_semantic_band="B1")
+    assert blocked["allowed"] is False and len(blocked["reasons"]) == 3
+    allowed = evaluate_playback_gate(has_federal_permit=True, source_level_db_re_1upa=110.0, signal_type="continuous", verified_semantic_band="B3")
+    assert allowed["allowed"] is True
+    print(f"[PASS] orca_datasets ({len(ORCA_OPEN_DATASETS)} datasets, MMPA playback gate enforced)")
 
 
 def test_helium_runner():
@@ -316,7 +342,9 @@ if __name__ == "__main__":
     test_catmeows_ingest()
     test_orcasound_ingest()
     test_orca_unit_detector()
+    test_orca_sequence_analyzer()
+    test_orca_datasets()
     test_helium_runner()
     test_cli_end_to_end()
     test_manifest()
-    print("ALL PROJECT ECHO v2.0 TESTS PASSED (12/12).")
+    print("ALL PROJECT ECHO v2.1 TESTS PASSED (14/14).")

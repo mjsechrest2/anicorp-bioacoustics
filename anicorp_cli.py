@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 """
-Project Echo v2.0 — Single-Command CLI Runner (Orcas + GitHub CLI + Gemini Helium).
+Project Echo v2.1 — Single-Command CLI Runner (Orcas + GitHub CLI + Gemini Helium).
 
 Subcommands:
   orcas        List live zero-auth Orcasound S3 prefixes or sample remote WAV headers
                into JSONL manifest rows (no AWS credentials required).
   orca-detect  Classify a local mono WAV window into PULSED_CALL, WHISTLE,
                ECHOLOCATION_CLICK, VESSEL_MASKED, or AMBIENT using Echo DSP bands.
+  sequence     Run information-theoretic analysis (H0/H1/H2 entropy, Markov permutation
+               p-value, Zipf & Menzerath slopes) on a JSON list of discrete call tokens.
+  datasets     List the verified open-source Orca dataset registry & SPDX license flags.
   ingest       Scan a directory of .wav files, extract acoustic features + SHA-256,
                parse CatMeows filenames when matched, and emit JSONL manifest rows.
   validate     Validate an anicorp_gloss_v1 JSON file against policy/schema gates.
   helium-audit Build a compliant gemini-helium request (--dry-run) or call the API
                and enforce gloss_validator policy gates on the returned JSON.
   cost         Compute AWS S3 Standard, Glacier Deep Archive, and egress costs.
-  test         Run the full 12/12 automated verification suite.
+  test         Run the full 14/14 automated verification suite.
 """
 from __future__ import annotations
 
@@ -39,6 +42,8 @@ from helium_runner import (
     load_event_json,
 )
 from manifest import classify_quarantine, estimate_storage_cost_usd
+from orca_datasets import ORCA_OPEN_DATASETS
+from orca_sequence_analyzer import analyze_call_sequence
 from orca_unit_detector import analyze_orca_window
 from orcasound_ingest import (
     fetch_wav_header_info,
@@ -91,6 +96,40 @@ def cmd_orca_detect(args: argparse.Namespace) -> int:
     sig, sr = load_wav_mono(str(wp))
     res = analyze_orca_window(sig, sr)
     print(json.dumps(res.to_dict(), indent=2))
+    return 0
+
+
+def cmd_sequence(args: argparse.Namespace) -> int:
+    sp = Path(args.sequence_json)
+    if not sp.is_file():
+        print(f"ERROR: sequence JSON not found: {sp}", file=sys.stderr)
+        return 2
+    data = json.loads(sp.read_text(encoding="utf-8"))
+    if isinstance(data, dict):
+        tokens = data.get("tokens", [])
+        raw_bouts = data.get("bouts")
+    elif isinstance(data, list):
+        tokens = data
+        raw_bouts = None
+    else:
+        print("ERROR: sequence JSON must be a list of tokens or {'tokens': [...]}", file=sys.stderr)
+        return 2
+
+    bouts = None
+    if raw_bouts:
+        bouts = [[(str(pair[0]), float(pair[1])) for pair in bout] for bout in raw_bouts]
+
+    report = analyze_call_sequence(
+        [str(t) for t in tokens],
+        bouts=bouts,
+        n_permutations=args.permutations,
+    )
+    print(json.dumps(report.to_dict(), indent=2))
+    return 0
+
+
+def cmd_datasets(_args: argparse.Namespace) -> int:
+    print(json.dumps([d.to_dict() for d in ORCA_OPEN_DATASETS], indent=2))
     return 0
 
 
@@ -221,7 +260,7 @@ def cmd_test(_args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="anicorp_cli",
-        description="Project Echo v2.0 CLI (Orcas + GitHub CLI + Gemini Helium)",
+        description="Project Echo v2.1 CLI (Orcas + GitHub CLI + Gemini Helium)",
     )
     sub = p.add_subparsers(dest="command", required=True)
 
@@ -237,6 +276,14 @@ def build_parser() -> argparse.ArgumentParser:
     pd = sub.add_parser("orca-detect", help="Classify a local mono WAV window into an Orca acoustic unit")
     pd.add_argument("wav_file", help="Path to mono .wav file")
     pd.set_defaults(func=cmd_orca_detect)
+
+    ps = sub.add_parser("sequence", help="Compute H0/H1/H2 entropy, permutation p-value, Zipf/Menzerath slopes")
+    ps.add_argument("sequence_json", help="JSON file containing token list or {'tokens': [...], 'bouts': [...]}")
+    ps.add_argument("--permutations", type=int, default=200, help="Shuffled-baseline permutations")
+    ps.set_defaults(func=cmd_sequence)
+
+    pds = sub.add_parser("datasets", help="Print verified open-source Orca dataset registry")
+    pds.set_defaults(func=cmd_datasets)
 
     pi = sub.add_parser("ingest", help="Ingest a directory of .wav files into a JSONL manifest")
     pi.add_argument("input_dir", help="Directory containing .wav files")
