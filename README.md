@@ -1,6 +1,8 @@
-# AniCorp Phase 1 — Bounded Functional Glossing (`v1.4`)
+# Project Echo (`v2.0`) — Open-Data Orca (*Orcinus orca*) Bioacoustics
 
-Scientific bioacoustics pipeline built for **GitHub CLI (`gh`)** CI/CD and **Gemini Helium (`gemini-helium`)** grounded gloss auditing, replacing ungrounded "first-person animal translation" with **calibrated, non-propositional functional glossing** (`anicorp_gloss_v1`).
+Rebranded from AniCorp Phase 1 to **Echo**: a 100% **open-source-data-only** killer whale bioacoustics & sequence-analysis pipeline powered by zero-auth **Orcasound** AWS Open Data, **GitHub CLI (`gh`)** CI/CD, and **Gemini Helium (`gemini-helium`)** grounded gloss auditing (`anicorp_gloss_v1`).
+
+See [`docs/echo_literature_review.md`](docs/echo_literature_review.md) for the full 10-agent peer-reviewed bibliography, dataset DOIs, and DSP specifications.
 
 ## Quickstart
 
@@ -9,60 +11,37 @@ pip install -r requirements.txt
 python3 anicorp_cli.py test
 ```
 
-### Audit an event with Gemini Helium (`gemini-helium`)
-Builds a compliant `gemini-helium` request (uses `thinkingConfig.thinkingLevel`, omits `temperature` and `thinking_budget`) and validates any model output against `anicorp_gloss_v1` policy gates:
+### Query Live Zero-Auth Orcasound S3 Audio
+```bash
+python3 anicorp_cli.py orcas --prefix 2020-06-26-SRKW-Lpod/ --limit 10
+python3 anicorp_cli.py orcas \
+  --sample-wav 2020-06-26-SRKW-Lpod/20200626-1800-1900_local-smru-lime-kiln/LK_20200627_010059_960.wav
+```
+
+### Detect Orca Acoustic Units (Local WAV)
+Separates **vessel noise (`20–800 Hz`)**, **pulsed calls (`800 Hz–10 kHz`)**, **whistles (`4–16 kHz`)**, and **echolocation clicks (`12–45 kHz`, `sr >= 96 kHz`)**:
 
 ```bash
-# Offline payload inspection (no API key required)
+python3 anicorp_cli.py orca-detect sample.wav
+```
+
+### Audit an Event with Gemini Helium (`gemini-helium`)
+```bash
 python3 anicorp_cli.py helium-audit event.json --dry-run --thinking-level high
-
-# Live audit (requires GEMINI_API_KEY in environment)
-export GEMINI_API_KEY="your-key"
-python3 anicorp_cli.py helium-audit event.json --thinking-level high -o gloss_out.json
-```
-
-### Ingest a local folder of `.wav` files
-```bash
-python3 anicorp_cli.py ingest ./wav_samples -o manifest_out.jsonl
-```
-
-### Validate a gloss record & estimate S3 costs
-```bash
-python3 anicorp_cli.py validate sample_record.json
-python3 anicorp_cli.py cost --tb 1.0 --flac-ratio 0.65 --months 3 --egress-runs 1
-```
-
-## GitHub CLI (`gh`) Workflow
-
-```bash
-# Create repository and push (choose --private or --public)
-gh repo create mjsechrest2/anicorp-bioacoustics --private --source=. --remote=origin --push
-
-# Trigger remote verification workflow on GitHub Actions
-gh workflow run anicorp-ci.yml
-gh run list --workflow=anicorp-ci.yml
 ```
 
 ## Module Map
 
 | File | Purpose |
 | :--- | :--- |
-| `anicorp_cli.py` | Single-command CLI (`ingest`, `validate`, `helium-audit`, `cost`, `test`). |
-| `helium_runner.py` | `gemini-helium` REST client & contract enforcer (no `temperature`/`thinking_budget`, strict JSON validation). |
-| `.github/workflows/anicorp-ci.yml` | GitHub Actions CI running `python3 anicorp_cli.py test` on push, PR, and `workflow_dispatch`. |
-| `anicorp_gloss_v1.json` | JSON Schema (Draft 2020-12) for the `B0–B3` semantic output contract. |
-| `gloss_validator.py` | Runtime validator banning first-person pronouns, quotes, mental-state verbs, and enforcing `ood_score >= 0.60 -> B0`. |
-| `calibration.py` | Temperature scaling, 15-bin ECE, NLL, Brier score, split conformal prediction (`α = 0.10`), and Stage-3 abstention gate. |
-| `acoustic_trigger.py` | 200 mm 4-mic tetrahedral TDoA geometry, 48 kHz / 16-bit ring-buffer sizing (`750 KiB` 2 s pre-roll), 4-band STFT trigger, GCC-PHAT. |
-| `feature_extractor.py` | Pure-NumPy WAV loader and Affective Marker Matrix feature extraction. |
-| `catmeows_ingest.py` | Official `CatMeows` filename parser (`C_NNNNN_BB_SS_OOOOO_RXX.wav`) tagged `EVAL_ONLY_NC`. |
-| `boris_qc.py` | Rarity-stratified inter-rater reliability gate (`κ`, `α`, `PABAK`, `P_pos`). |
-| `manifest.py` | DuckDB/Parquet DDL, SPDX quarantine allowlist, deterministic SHA-256 4-axis Group-K-Fold splitter, S3 cost model. |
-| `pipeline_e2e.py` | End-to-end trigger → calibration → abstention → validated `anicorp_gloss_v1` JSON builder. |
-| `test_suite.py` | Automated `10/10` verification harness. |
-
-## Core Guardrails
-- **Zero fake quotes:** First-person pronouns, mental-state verbs, tense projections, and quotation marks fail CI/runtime validation.
-- **Helium API contract:** `helium_runner.py` targets `gemini-helium`, configures `thinkingConfig.thinkingLevel`, and omits ignored/unsupported `temperature` and `thinking_budget` fields.
-- **License quarantine:** Non-commercial corpora (`Watkins`, `BEANS-Next`, raw `BirdSet` train wrapper, `ROOTS`) stay isolated in `ACADEMIC_WALL` / `EVAL_ONLY_NC`.
-- **Anti-leakage splits:** Partition strictly at `recording_id` level across individual, site/recordist, time, and taxon *before* windowing or augmentation.
+| `docs/echo_literature_review.md` | 10-agent verified bibliography, datasets (`Dalhousie`, `DCLDE 2027`, `DORI-SRKW`), and DSP thresholds. |
+| `orca_unit_detector.py` | Pure-NumPy Orca unit segmenter & `<800 Hz` vessel-masking gate (`Veirs 2016`, `Bergler 2019`). |
+| `orcasound_ingest.py` | Zero-auth HTTPS client for Orcasound AWS Open Data (`acoustic-sandbox`, `archive-orcasound-net`). |
+| `anicorp_cli.py` | Single-command CLI (`orcas`, `orca-detect`, `ingest`, `validate`, `helium-audit`, `cost`, `test`). |
+| `helium_runner.py` | `gemini-helium` REST client & contract enforcer (omits `temperature` / `thinking_budget`). |
+| `.github/workflows/anicorp-ci.yml` | GitHub Actions CI running `python3 anicorp_cli.py test` (`12/12` checks). |
+| `anicorp_gloss_v1.json` | JSON Schema (Draft 2020-12) for the `B0–B3` bounded glossing contract. |
+| `gloss_validator.py` | Runtime anti-anthropomorphism & OOD abstention validator (`ood_score >= 0.60 -> B0`). |
+| `calibration.py` | Temperature scaling, ECE/NLL/Brier, conformal prediction (`α = 0.10`), abstention gate. |
+| `manifest.py` | DuckDB/Parquet DDL, SPDX quarantine allowlist, 4-axis Group-K-Fold splitter, S3 cost model. |
+| `test_suite.py` | Automated `12/12` verification harness. |

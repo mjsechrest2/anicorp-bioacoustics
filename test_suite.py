@@ -1,5 +1,5 @@
 """
-End-to-end automated verification suite for AniCorp Phase 1 v1.4 modules (10/10 checks).
+End-to-end automated verification suite for Project Echo v2.0 modules (12/12 checks).
 Run: python3 test_suite.py
 """
 from __future__ import annotations
@@ -34,6 +34,8 @@ from helium_runner import (
     build_helium_request,
     audit_helium_response,
 )
+from orcasound_ingest import parse_orcasound_filename, parse_s3_list_xml
+from orca_unit_detector import analyze_orca_window
 
 
 def _sample_valid_gloss() -> dict:
@@ -167,6 +169,56 @@ def test_catmeows_ingest():
     print(f"[PASS] catmeows_ingest (parsed {row.source_record_id} -> {row.candidate_gloss_tag})")
 
 
+def test_orcasound_ingest():
+    site1, ts1, eco1 = parse_orcasound_filename(
+        "LK_20200627_010059_960.wav",
+        prefix="2020-06-26-SRKW-Lpod/",
+    )
+    assert site1 == "lime_kiln" and ts1 == "2020-06-27T01:00:59.960Z" and eco1 == "SRKW"
+
+    site2, ts2, eco2 = parse_orcasound_filename(
+        "OS_9_27_2017_08_41_00_.wav",
+        prefix="2017-09-05-SRKW-highlight-hour/",
+    )
+    assert site2 == "orcasound_lab" and ts2 == "2017-09-27T08:41:00Z" and eco2 == "SRKW"
+
+    sample_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+    <ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+      <Name>acoustic-sandbox</Name>
+      <Contents>
+        <Key>2020-06-26-SRKW-Lpod/LK_20200627_010059_960.wav</Key>
+        <LastModified>2020-07-01T00:00:00.000Z</LastModified>
+        <Size>30020044</Size>
+      </Contents>
+      <Contents>
+        <Key>2020-06-26-SRKW-Lpod/</Key>
+        <Size>0</Size>
+      </Contents>
+    </ListBucketResult>"""
+    objs = parse_s3_list_xml(sample_xml, bucket="acoustic-sandbox", prefix="2020-06-26-SRKW-Lpod/")
+    assert len(objs) == 1 and objs[0].site == "lime_kiln" and objs[0].size_bytes == 30020044
+    print("[PASS] orcasound_ingest (Lime Kiln + Orcasound Lab parsers & S3 XML OK)")
+
+
+def test_orca_unit_detector():
+    sr = 96000
+    t = np.arange(int(0.1 * sr)) / sr
+    # Synthetic narrowband whistle at 9 kHz
+    whistle = 0.4 * np.sin(2 * np.pi * 9000.0 * t)
+    res_w = analyze_orca_window(whistle, sr)
+    assert res_w.dominant_unit == "WHISTLE", f"Expected WHISTLE, got {res_w}"
+    # Synthetic pulsed call harmonics at 1.5, 2.2, 2.9 kHz
+    pulsed = 0.3 * (np.sin(2 * np.pi * 1500 * t) + np.sin(2 * np.pi * 2200 * t) + np.sin(2 * np.pi * 2900 * t))
+    res_p = analyze_orca_window(pulsed, sr)
+    assert res_p.dominant_unit == "PULSED_CALL", f"Expected PULSED_CALL, got {res_p}"
+    # Synthetic HF echolocation click impulse
+    click = np.zeros_like(t)
+    click[len(t) // 2 : len(t) // 2 + 6] = 0.9 * np.sin(2 * np.pi * 28000.0 * np.arange(6) / sr)
+    res_c = analyze_orca_window(click, sr)
+    assert res_c.dominant_unit == "ECHOLOCATION_CLICK", f"Expected ECHOLOCATION_CLICK, got {res_c}"
+    print(f"[PASS] orca_unit_detector (whistle/pulsed/click @ {sr} Hz OK)")
+
+
 def test_helium_runner():
     assert HELIUM_MODEL_ID == "gemini-helium"
     req = build_helium_request({"clip_id": "ac_test", "ood_score": 0.15}, thinking_level="xhigh")
@@ -262,7 +314,9 @@ if __name__ == "__main__":
     test_pipeline_e2e()
     test_feature_extractor()
     test_catmeows_ingest()
+    test_orcasound_ingest()
+    test_orca_unit_detector()
     test_helium_runner()
     test_cli_end_to_end()
     test_manifest()
-    print("ALL ANICORP PHASE 1 v1.4 TESTS PASSED (10/10).")
+    print("ALL PROJECT ECHO v2.0 TESTS PASSED (12/12).")

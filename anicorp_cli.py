@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """
-AniCorp Phase 1 v1.4 — Single-Command CLI Runner (GitHub CLI + Gemini Helium).
+Project Echo v2.0 — Single-Command CLI Runner (Orcas + GitHub CLI + Gemini Helium).
 
 Subcommands:
+  orcas        List live zero-auth Orcasound S3 prefixes or sample remote WAV headers
+               into JSONL manifest rows (no AWS credentials required).
+  orca-detect  Classify a local mono WAV window into PULSED_CALL, WHISTLE,
+               ECHOLOCATION_CLICK, VESSEL_MASKED, or AMBIENT using Echo DSP bands.
   ingest       Scan a directory of .wav files, extract acoustic features + SHA-256,
                parse CatMeows filenames when matched, and emit JSONL manifest rows.
   validate     Validate an anicorp_gloss_v1 JSON file against policy/schema gates.
   helium-audit Build a compliant gemini-helium request (--dry-run) or call the API
                and enforce gloss_validator policy gates on the returned JSON.
   cost         Compute AWS S3 Standard, Glacier Deep Archive, and egress costs.
-  test         Run the full 10/10 automated verification suite.
+  test         Run the full 12/12 automated verification suite.
 """
 from __future__ import annotations
 
@@ -35,6 +39,12 @@ from helium_runner import (
     load_event_json,
 )
 from manifest import classify_quarantine, estimate_storage_cost_usd
+from orca_unit_detector import analyze_orca_window
+from orcasound_ingest import (
+    fetch_wav_header_info,
+    list_orcasound_prefix,
+    write_jsonl,
+)
 
 
 def sha256_file(path: Path) -> str:
@@ -43,6 +53,45 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def cmd_orcas(args: argparse.Namespace) -> int:
+    if args.sample_wav:
+        row = fetch_wav_header_info(
+            key=args.sample_wav,
+            bucket=args.bucket,
+            header_bytes=args.header_bytes,
+        )
+        if args.output:
+            write_jsonl([row], args.output)
+            print(f"Sampled Orcasound WAV header -> {args.output}")
+        else:
+            print(json.dumps(row, indent=2))
+        return 0
+
+    items = list_orcasound_prefix(
+        prefix=args.prefix,
+        bucket=args.bucket,
+        max_keys=args.limit,
+    )
+    rows = [it.to_dict() for it in items]
+    if args.output:
+        write_jsonl(rows, args.output)
+        print(f"Listed {len(rows)} Orcasound object(s) -> {args.output}")
+    else:
+        print(json.dumps(rows, indent=2))
+    return 0
+
+
+def cmd_orca_detect(args: argparse.Namespace) -> int:
+    wp = Path(args.wav_file)
+    if not wp.is_file():
+        print(f"ERROR: WAV file not found: {wp}", file=sys.stderr)
+        return 2
+    sig, sr = load_wav_mono(str(wp))
+    res = analyze_orca_window(sig, sr)
+    print(json.dumps(res.to_dict(), indent=2))
+    return 0
 
 
 def cmd_ingest(args: argparse.Namespace) -> int:
@@ -172,16 +221,29 @@ def cmd_test(_args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="anicorp_cli",
-        description="AniCorp Phase 1 v1.4 CLI (GitHub CLI + Gemini Helium)",
+        description="Project Echo v2.0 CLI (Orcas + GitHub CLI + Gemini Helium)",
     )
     sub = p.add_subparsers(dest="command", required=True)
+
+    po = sub.add_parser("orcas", help="Query live Orcasound zero-auth AWS Open Data S3")
+    po.add_argument("--bucket", default="acoustic-sandbox", help="S3 bucket name")
+    po.add_argument("--prefix", default="2020-06-26-SRKW-Lpod/", help="S3 prefix to list")
+    po.add_argument("--limit", type=int, default=15, help="Max objects to list")
+    po.add_argument("--sample-wav", default=None, help="Fetch header & RMS stats via byte-range for a WAV key")
+    po.add_argument("--header-bytes", type=int, default=256_000, help="Leading bytes to fetch for --sample-wav")
+    po.add_argument("-o", "--output", default=None, help="Optional JSONL output path")
+    po.set_defaults(func=cmd_orcas)
+
+    pd = sub.add_parser("orca-detect", help="Classify a local mono WAV window into an Orca acoustic unit")
+    pd.add_argument("wav_file", help="Path to mono .wav file")
+    pd.set_defaults(func=cmd_orca_detect)
 
     pi = sub.add_parser("ingest", help="Ingest a directory of .wav files into a JSONL manifest")
     pi.add_argument("input_dir", help="Directory containing .wav files")
     pi.add_argument("-o", "--output", default="manifest_out.jsonl", help="Output JSONL path")
     pi.add_argument("--corpus", default="anicorp_local", help="Fallback corpus name")
     pi.add_argument("--license", default="CC-BY-4.0", help="Fallback SPDX license")
-    pi.add_argument("--taxon", default="unknown", help="Fallback scientific name")
+    pi.add_argument("--taxon", default="orcinus_orca", help="Fallback scientific name")
     pi.add_argument("--recordist", default="local_operator", help="Fallback recordist ID")
     pi.set_defaults(func=cmd_ingest)
 
