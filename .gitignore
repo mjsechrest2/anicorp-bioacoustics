@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.env
+*.duckdb
+*.duckdb.wal
+manifest_out.jsonl
+.DS_Store

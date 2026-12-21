@@ -1,0 +1,17 @@
+# Core runtime (required for test_suite.py, anicorp_cli.py, and helium_runner.py)
+numpy>=1.24
+
+# Local DuckDB/Parquet manifest execution (recommended)
+# duckdb>=1.0
+
+# Optional Gemini SDK (helium_runner.py uses stdlib urllib by default)
+# google-genai>=1.0
+
+# Optional Phase 1 ML & pose-tracking stack (install in isolated venvs)
+# onnxruntime-gpu>=1.18
+# librosa>=0.10
+# torch>=2.3
+# torchaudio>=2.3
+# avex
+# deeplabcut==3.0.3
+# sleap==1.6.6

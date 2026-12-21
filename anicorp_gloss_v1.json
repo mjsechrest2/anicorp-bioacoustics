@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.anicorp.internal/semantic-contract/anicorp_gloss_v1.json",
+  "title": "AniCorp Functional Gloss Output Contract (v1)",
+  "description": "Strict non-propositional output schema separating observed acoustic signal data, analyst gloss tags, pragmatic context, epistemic band (B0-B3), and locked plain-English templates. Free-form LLM generation and first-person quotes are prohibited.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "record_id",
+    "generated_at_utc",
+    "signal_layer",
+    "epistemic_band",
+    "analyst_gloss_layer",
+    "pragmatic_context_layer",
+    "rendered_template"
+  ],
+  "properties": {
+    "schema_version": { "const": "anicorp_gloss_v1" },
+    "record_id": { "type": "string", "format": "uuid" },
+    "generated_at_utc": { "type": "string", "format": "date-time" },
+    "signal_layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recording_uri",
+        "species_taxon",
+        "start_ms",
+        "end_ms",
+        "snr_db",
+        "acoustic_unit_ids",
+        "sequence_pattern",
+        "classifier_confidence",
+        "ood_score"
+      ],
+      "properties": {
+        "recording_uri": { "type": "string", "format": "uri" },
+        "species_taxon": {
+          "type": "string",
+          "enum": ["canis_lupus_familiaris", "felis_catus", "sus_scrofa_domesticus", "cynomys_spp", "corvus_corone", "wild_primate", "wild_bird", "wild_cetacean", "wild_proboscidean", "unknown"]
+        },
+        "start_ms": { "type": "integer", "minimum": 0 },
+        "end_ms": { "type": "integer", "minimum": 1 },
+        "snr_db": { "type": "number" },
+        "acoustic_unit_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "sequence_pattern": {
+          "type": "string",
+          "description": "Leipzig-style unit string using hyphens (-) for bound/contiguous subunits and pipes (|) for turn boundaries."
+        },
+        "prosodic_modifiers": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["RUBATO", "ORNAMENT", "TEMPO_FAST", "TEMPO_SLOW", "FREQ_UP", "FREQ_DOWN", "AMPLITUDE_HIGH", "REDUPLICATED"] }
+        },
+        "classifier_confidence": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "ood_score": { "type": "number", "minimum": 0.0, "maximum": 1.0, "description": "Normalized out-of-distribution acoustic distance; >= 0.60 forces B0 abstention." }
+      }
+    },
+    "epistemic_band": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "band",
+        "validation_basis",
+        "inter_rater_kappa",
+        "cross_caller_generalized",
+        "abstention_reason"
+      ],
+      "properties": {
+        "band": {
+          "type": "string",
+          "enum": ["B0", "B1", "B2", "B3"],
+          "description": "B0=Abstain/Unmapped; B1=Structural unit only; B2=Context-correlated pattern; B3=Playback-validated correlate."
+        },
+        "validation_basis": {
+          "type": "string",
+          "enum": ["NONE", "ACOUSTIC_CLUSTER_ONLY", "OBSERVATIONAL_CORRELATION", "PERMUTATION_TESTED_CORRELATION", "PLAYBACK_VALIDATED"]
+        },
+        "inter_rater_kappa": { "type": ["number", "null"], "minimum": -1.0, "maximum": 1.0 },
+        "cross_caller_generalized": { "type": "boolean" },
+        "abstention_reason": {
+          "type": ["string", "null"],
+          "enum": [null, "LOW_SNR", "LOW_CLASSIFIER_CONF", "HIGH_ENTROPY", "CONFORMAL_SET_INVALID", "OOD_ACOUSTICS", "OOD_CALLER", "CONFLICTING_CONTEXT", "NO_VALIDATED_TAG"]
+        }
+      }
+    },
+    "analyst_gloss_layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary_tag", "secondary_tags", "valence_axis", "arousal_axis", "analyst_inferred_brackets"],
+      "properties": {
+        "primary_tag": {
+          "type": "string",
+          "enum": [
+            "ABSTAIN.UNINTERPRETABLE",
+            "CANINE.ALARM_INTRUDER",
+            "CANINE.PLAY_SOLICIT",
+            "CANINE.DISTRESS_ISOLATION",
+            "CANINE.AGONISTIC_WARNING",
+            "CANINE.CONTACT_GREETING",
+            "FELINE.AFFILIATIVE_SOLICIT",
+            "FELINE.DISTRESS_PAIN_CANDIDATE",
+            "FELINE.AGONISTIC_DEFENSIVE",
+            "FELINE.DEMAND_RESOURCE_CANDIDATE",
+            "FELINE.PREDATORY_FIXATION",
+            "WILD.ALARM_AERIAL",
+            "WILD.ALARM_TERRESTRIAL",
+            "WILD.CONTACT_ADDRESSEE_CANDIDATE",
+            "WILD.MOBBING_RECRUITMENT",
+            "WILD.GROUP_MOVEMENT_CUE"
+          ]
+        },
+        "secondary_tags": { "type": "array", "items": { "type": "string" }, "maxItems": 3 },
+        "valence_axis": { "type": "string", "enum": ["NEGATIVE_CORRELATE", "NEUTRAL_OR_UNKNOWN", "POSITIVE_CORRELATE"] },
+        "arousal_axis": { "type": "string", "enum": ["LOW", "MODERATE", "HIGH", "UNKNOWN"] },
+        "analyst_inferred_brackets": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Per Leipzig Rule 6: any non-overt element inferred from context MUST be isolated here in [brackets]."
+        }
+      }
+    },
+    "pragmatic_context_layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["caller_id", "receiver_candidate_id", "conversational_turn_state", "ecological_context", "missing_modalities"],
+      "properties": {
+        "caller_id": { "type": ["string", "null"] },
+        "receiver_candidate_id": { "type": ["string", "null"] },
+        "conversational_turn_state": {
+          "type": "string",
+          "enum": ["ISOLATED", "TURN_TAKING", "OVERLAPPING", "CHORUS", "UNKNOWN"]
+        },
+        "prior_unit_gap_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "ecological_context": {
+          "type": "string",
+          "enum": ["FORAGING", "RESTING", "PLAY", "ISOLATION", "PREDATOR_PRESENT", "NOVEL_STIMULUS", "RESOURCE_PRESENT", "CONSPECIFIC_APPROACH", "AGGRESSIVE_ENCOUNTER", "MOVEMENT_TRANSITION", "UNKNOWN"]
+        },
+        "missing_modalities": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["VIDEO_POSTURE", "TAIL_POSITION", "EAR_POSITION", "FACIAL_EXPRESSION", "OLFACTORY", "GPS_PROXIMITY", "PHYSIO_HRV"] }
+        }
+      }
+    },
+    "rendered_template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["template_id", "text", "contains_first_person", "contains_quotes", "contains_tense_projection"],
+      "properties": {
+        "template_id": { "type": "string", "pattern": "^TPL_[A-Z0-9_]+_V1$" },
+        "text": { "type": "string", "maxLength": 200 },
+        "contains_first_person": { "const": false },
+        "contains_quotes": { "const": false },
+        "contains_tense_projection": { "const": false }
+      }
+    }
+  }
+}
